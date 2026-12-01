@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-01
+
+### Fixed
+
+- A turn no longer fails with "The text contains a special token that is not allowed" when the model's reply quotes a tokenizer marker such as `<|endoftext|>`. The local output-token estimate (used when Kiro sends no `outputTokens`) now counts those markers as plain text instead of letting js-tiktoken throw.
+
 ## [0.15.4] - 2026-11-21
 
 ### Fixed
