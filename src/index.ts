@@ -13,7 +13,7 @@ import { getKiroCliCredentials, getKiroCliSocialToken } from "./kiro-cli.js";
 import { getKiroIdeCredentials } from "./kiro-ide.js";
 import { setExtensionContext } from "./login-ui.js";
 import { resolveKiroProfileArn } from "./management.js";
-import { getCachedModels, isCacheStale, type KiroModel, kiroModels, updateKiroModelsCache } from "./models.js";
+import { getCachedModels, isCacheStale, type KiroModel, updateKiroModelsCache } from "./models.js";
 import type { KiroCredentials } from "./oauth.js";
 import { loginKiro, refreshKiroToken } from "./oauth.js";
 import { kiroOmpUsageProvider } from "./omp-usage.js";
@@ -243,13 +243,15 @@ export default function (pi: ExtensionAPI) {
   };
   const ompApiKeyEnv = ["KIRO_API_KEY", "OMP_KIRO_PROVIDER_KEY"].find((name) => process.env[name]);
   const streamSimple = createKiroStream(loadKiroUsageTracking());
+  const credential = resolveLocalCredential();
   pi.registerProvider("kiro", {
     baseUrl: getKiroEndpoints("us-east-1").runtime,
     api: "kiro-api",
     ...(omp
       ? { ...(ompApiKeyEnv ? { apiKey: ompApiKeyEnv } : {}), fetchDynamicModels, usage: kiroOmpUsageProvider }
       : { apiKey: "$KIRO_API_KEY", refreshModels: refreshKiroModels }),
-    models: kiroModels,
+    // Hosts that list models right after spawning (RPC clients) race the async refresh below.
+    models: getCachedModels(credentialRegion(credential)),
     oauth: {
       // Name reflects all supported auth methods: AWS Builder ID, Google, GitHub
       name: "Kiro (Builder ID / Google / GitHub)",
@@ -284,7 +286,6 @@ export default function (pi: ExtensionAPI) {
   registerKiroWebSearchTool(pi);
 
   if (omp) return;
-  const credential = resolveLocalCredential();
   startupCatalogRefresh = refreshCatalog(credential, { allowNetwork: true })
     .then(() => {})
     .catch((error) => {

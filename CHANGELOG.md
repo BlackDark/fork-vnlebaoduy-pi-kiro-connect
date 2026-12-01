@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hosts that list models right after spawning pi (e.g. RPC clients such as T3 Code) now see the on-disk catalog instead of the static bootstrap list. Registration seeds `models` from the cache; the startup refresh is unchanged. Upstream mikeyobrien/pi-provider-kiro#190.
 - A tool whose parameter schema has a top-level `anyOf`/`oneOf`/`allOf` no longer fails the whole request with `400 TOOL_SCHEMA_INVALID`. The top-level combinator is dropped (object body kept) or, for a pure combinator, collapsed to its first object branch. Nested combinators are unchanged. Upstream mikeyobrien/pi-provider-kiro#194.
 
 ## [0.15.5] - 2026-12-01
