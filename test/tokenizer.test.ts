@@ -31,6 +31,19 @@ describe("countTokens", () => {
     expect(count).toBeGreaterThan(0);
   });
 
+  it.each([
+    "endoftext",
+    "fim_prefix",
+    "fim_middle",
+    "fim_suffix",
+    "endofprompt",
+  ])("counts text quoting the <|%s|> special-token marker instead of throwing", (name) => {
+    const marker = `<|${name}|>`;
+    expect(countTokens(`the tokenizer rejected ${marker} here`)).toBeGreaterThan(
+      countTokens("the tokenizer rejected  here"),
+    );
+  });
+
   it("handles long text", () => {
     const text = "word ".repeat(1000);
     const count = countTokens(text);

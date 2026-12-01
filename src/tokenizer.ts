@@ -14,5 +14,6 @@ function getEncoder() {
 
 export function countTokens(text: string): number {
   if (text.length === 0) return 0;
-  return getEncoder().encode(text).length;
+  // js-tiktoken throws on special-token markers by default; model output may quote them, so count them as plain text.
+  return getEncoder().encode(text, [], []).length;
 }
