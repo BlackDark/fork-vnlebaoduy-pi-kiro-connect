@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-01
+
 ### Fixed
 
 - A Kiro `MAX_TOKENS` stop far below the model's output cap (observed on long thinking-only turns at ~10 minutes) now ends the turn as `stop` instead of `length`. pi reads any `length` below `maxTokens` as recoverable truncation and compacted the session and retried for nothing. Turns with tool calls, or at the cap, still report `length`, so pi does not run a cut-off tool call. Upstream mikeyobrien/pi-provider-kiro#197.
