@@ -64,6 +64,20 @@ describe("response protocol regressions", () => {
     expect(message.stopReason).toBe("length");
   });
 
+  it("does not report a text-only MAX_TOKENS stop below the output cap as length", async () => {
+    const { message, fetch } = await run([{ content: "partial" }, { stopReason: "MAX_TOKENS" }]);
+    expect(message.stopReason).toBe("stop");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports MAX_TOKENS at the output cap as length", async () => {
+    const { message } = await run([
+      { content: "partial" },
+      { stopReason: "MAX_TOKENS", tokenUsage: { outputTokens: model.maxTokens, totalTokens: model.maxTokens } },
+    ]);
+    expect(message.stopReason).toBe("length");
+  });
+
   it.each([
     "CONTENT_FILTERED",
     "MODEL_CONTEXT_WINDOW_EXCEEDED",

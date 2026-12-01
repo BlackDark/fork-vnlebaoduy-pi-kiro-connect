@@ -1710,7 +1710,11 @@ function streamKiroWithUsageTracking(
         // and `emittedToolCalls`, neither of which the exhaustion branch touches.
         switch (explicitStop) {
           case "MAX_TOKENS":
-            output.stopReason = "length";
+            // No max_tokens is sent, so a cutoff below the model's cap is a server-side limit
+            // (observed ~10 min generation time, #197), not context pressure. pi answers any
+            // `length` below maxTokens by compacting and retrying, which cannot help here.
+            // Tool calls keep `length`: it is the only stop pi refuses to execute them on.
+            output.stopReason = emittedToolCalls > 0 || output.usage.output >= model.maxTokens ? "length" : "stop";
             break;
           case "MODEL_CONTEXT_WINDOW_EXCEEDED":
             throw new Error("Kiro API error: context_length_exceeded");
