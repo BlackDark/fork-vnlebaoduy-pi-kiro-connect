@@ -501,6 +501,27 @@ describe("Feature 1: Extension Registration", () => {
     expect(modified[0].baseUrl).toBe(`https://runtime.${expectedApiRegion}.kiro.dev/`);
   });
 
+  it("modifyModels routes to the profile ARN's region over the SSO region", async () => {
+    const mod = await import("../src/index.js");
+    const { pi, registerProvider } = mockPi();
+    await mod.default(pi);
+
+    const config = registerProvider.mock.calls[0][1];
+    const models = kiroModels.map((m) => ({ ...m, provider: "kiro", api: "kiro-api", baseUrl: "old" }));
+    const creds = {
+      access: "x",
+      refresh: "x",
+      expires: 0,
+      clientId: "",
+      clientSecret: "",
+      region: "us-east-1",
+      profileArn: "arn:aws:codewhisperer:eu-central-1:123456789012:profile/eu",
+    };
+    const modified = config.oauth.modifyModels(models, creds);
+    expect(modified[0].baseUrl).toBe("https://runtime.eu-central-1.kiro.dev/");
+    expect(modified[0].kiroRegion).toBe("eu-central-1");
+  });
+
   it("modifyModels carries the OAuth profile ARN on Kiro models only", async () => {
     const mod = await import("../src/index.js");
     const { pi, registerProvider } = mockPi();

@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { debugLog, formatSafeError, redactSensitiveText } from "./debug.js";
-import { getKiroEndpoints } from "./endpoints.js";
+import { getKiroEndpoints, getKiroRegionFromProfileArn } from "./endpoints.js";
 import { isApiKey, kiroAuthHeaders, kiroUserAgent } from "./oauth.js";
 import { kiroTokenTypeHeaders } from "./token-type.js";
 
@@ -345,23 +345,22 @@ export async function listAvailableModels(
   return response;
 }
 
+/**
+ * Region a profile-scoped management call must go to. The ARN's own region wins,
+ * then where discovery found the profile, then the SSO-derived region (#104, #196).
+ * An API key's profile always lives in the key-issuing region.
+ */
+function profileManagementRegion(auth: KiroManagementAuth, profileArn: string | undefined): string {
+  if (isApiKey(auth.accessToken)) return API_KEY_REGION;
+  return getKiroRegionFromProfileArn(profileArn) ?? profileRegionCache.get(profileCacheKey(auth)) ?? auth.region;
+}
+
 export async function fetchKiroModelCatalog(
   auth: KiroManagementAuth,
   providedProfileArn?: string,
 ): Promise<KiroListAvailableModelsResponse> {
   const profileArn = await resolveKiroProfileArn(auth, providedProfileArn);
-  // Route the models query to the region where the profile actually lives — it
-  // may differ from the SSO-derived region (#104), and ListAvailableModels is
-  // regional to the profile too, not to the login region. An API key's profile
-  // always lives in the key-issuing region, even when a pinned KIRO_PROFILE_ARN
-  // skipped discovery and left no cached region behind.
-  const region = isApiKey(auth.accessToken)
-    ? API_KEY_REGION
-    : (profileRegionCache.get(profileCacheKey(auth)) ?? auth.region);
-  if (region !== auth.region) {
-    return listAvailableModels({ ...auth, region }, profileArn);
-  }
-  return listAvailableModels(auth, profileArn);
+  return listAvailableModels({ ...auth, region: profileManagementRegion(auth, profileArn) }, profileArn);
 }
 
 export async function getUsageLimits<TResponse>(
@@ -369,7 +368,8 @@ export async function getUsageLimits<TResponse>(
   request: KiroGetUsageLimitsRequest,
 ): Promise<TResponse> {
   const operation = "GetUsageLimits";
-  const url = new URL("Get-Usage-Limits", getKiroEndpoints(auth.region).management);
+  const region = profileManagementRegion(auth, request.profileArn);
+  const url = new URL("Get-Usage-Limits", getKiroEndpoints(region).management);
   for (const [name, value] of Object.entries(request)) {
     if (value !== undefined) url.searchParams.set(name, String(value));
   }
@@ -386,8 +386,8 @@ export async function getUsageLimits<TResponse>(
       },
     },
     operation,
-    auth.region,
+    region,
   );
 
-  return parseManagementResponse<TResponse>(response, operation, auth.region);
+  return parseManagementResponse<TResponse>(response, operation, region);
 }

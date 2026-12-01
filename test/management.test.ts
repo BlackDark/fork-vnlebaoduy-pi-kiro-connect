@@ -188,6 +188,20 @@ describe("Kiro management control plane", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({ origin: "KIRO_CLI", profileArn });
   });
 
+  it("sends ListAvailableModels to the provided profile ARN's region, not the login region", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ models: [{ modelId: "claude-sonnet-4.6" }] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const euProfileArn = "arn:aws:codewhisperer:eu-central-1:123456789012:profile/eu";
+
+    await fetchKiroModelCatalog({ accessToken: "token", region: "us-east-1" }, euProfileArn);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(new URL(fetchMock.mock.calls[0][0]).hostname).toBe("management.eu-central-1.kiro.dev");
+  });
+
   it("surfaces a management failure without trying a fallback host", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,

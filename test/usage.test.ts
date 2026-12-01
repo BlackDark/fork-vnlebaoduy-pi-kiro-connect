@@ -148,6 +148,44 @@ describe("fetchKiroUsage", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it("sends GetUsageLimits to the region in the profile ARN, not the login region", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(usageResponse()) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchKiroUsage({ ...creds, region: "eu-central-1", profileArn });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expectUsageRequest(fetchMock.mock.calls[0][0], profileArn);
+  });
+
+  it("sends GetUsageLimits to the region where profile discovery found the profile", async () => {
+    const fetchMock = vi.fn(async (rawUrl: string) => {
+      const url = new URL(rawUrl);
+      if (url.pathname === "/List-Available-Profiles") {
+        if (url.hostname === "management.eu-central-1.kiro.dev")
+          return { ok: false, status: 403, statusText: "Forbidden" };
+        return { ok: true, json: () => Promise.resolve({ profiles: [{ arn: "opaque-profile-id" }] }) };
+      }
+      if (url.hostname !== "management.us-east-1.kiro.dev") return { ok: false, status: 403, statusText: "Forbidden" };
+      return { ok: true, json: () => Promise.resolve(usageResponse()) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const usage = await fetchKiroUsage({ ...creds, region: "eu-central-1" });
+
+    expect(usage.subscriptionTitle).toBe("KIRO FREE");
+    expectUsageRequest(fetchMock.mock.calls.at(-1)?.[0] as string, "opaque-profile-id");
+  });
+
+  it("falls back to the login region when the profile ARN carries no region", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(usageResponse()) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchKiroUsage({ ...creds, region: "eu-central-1", profileArn: "opaque-profile-id" });
+
+    expect(new URL(fetchMock.mock.calls[0][0]).hostname).toBe("management.eu-central-1.kiro.dev");
+  });
+
   it("surfaces usage failures without another profile lookup", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,

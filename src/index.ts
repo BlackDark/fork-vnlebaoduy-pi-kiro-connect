@@ -6,7 +6,7 @@ import type { Api, Model, OAuthCredentials, RefreshModelsContext } from "@earend
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { formatSafeError } from "./debug.js";
-import { getKiroEndpoints, resolveApiRegion } from "./endpoints.js";
+import { getKiroEndpoints, getKiroRegionFromProfileArn, resolveApiRegion } from "./endpoints.js";
 import { loadKiroFooterConfig } from "./footer.js";
 import { registerKiroUsageFooter } from "./footer-lifecycle.js";
 import { getKiroCliCredentials, getKiroCliSocialToken } from "./kiro-cli.js";
@@ -106,9 +106,13 @@ function resolveOAuthCredential(): OAuthCredentials | undefined {
   return credential && "access" in credential ? (credential as OAuthCredentials) : undefined;
 }
 
+/** The profile's own region wins over the SSO-derived one: Kiro APIs are regional to the profile (#196). */
+function kiroApiRegion(credential: KiroCredentials | undefined): string {
+  return getKiroRegionFromProfileArn(credential?.profileArn) ?? resolveApiRegion(kiroCredentialRegion(credential));
+}
+
 function credentialRegion(credential: KiroRefreshCredential): string {
-  const oauthCredential = credential && "access" in credential ? (credential as KiroCredentials) : undefined;
-  return resolveApiRegion(kiroCredentialRegion(oauthCredential));
+  return kiroApiRegion(credential && "access" in credential ? (credential as KiroCredentials) : undefined);
 }
 
 async function refreshCatalog(
@@ -264,7 +268,7 @@ export default function (pi: ExtensionAPI) {
       getCliCredentials: getKiroCliCredentials,
       modifyModels: (models: Model<Api>[], cred: OAuthCredentials) => {
         oauthForCatalog = cred as KiroCredentials;
-        const apiRegion = resolveApiRegion(kiroCredentialRegion(cred));
+        const apiRegion = kiroApiRegion(cred as KiroCredentials);
         const cachedKiro = getCachedModels(apiRegion);
         const nonKiro = models.filter((m: Model<Api>) => m.provider !== "kiro");
         const credentialProfileArn = (cred as KiroCredentials).profileArn;
