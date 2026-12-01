@@ -121,6 +121,46 @@ describe("Feature 5: Message Transformation", () => {
       expect(r[0].toolSpecification.name).toBe("bash");
       expect(r[0].toolSpecification.inputSchema.json).toEqual(tools[0].parameters);
     });
+
+    const schemaOf = (parameters: Record<string, unknown>) =>
+      convertToolsToKiro([{ name: "t", description: "", parameters: parameters as Tool["parameters"] }])[0]
+        .toolSpecification.inputSchema.json;
+
+    it("drops a top-level combinator from an object schema and keeps its body", () => {
+      const json = schemaOf({
+        type: "object",
+        properties: { url: { type: "string" }, selector: { type: "string" } },
+        required: ["url"],
+        anyOf: [{ required: ["url"] }, { required: ["selector"] }],
+      });
+      expect(json).toEqual({
+        type: "object",
+        properties: { url: { type: "string" }, selector: { type: "string" } },
+        required: ["url"],
+      });
+    });
+
+    it("collapses a pure top-level combinator to its first object branch", () => {
+      const json = schemaOf({
+        anyOf: [{ type: "string" }, { type: "object", properties: { x: { type: "string" } }, required: ["x"] }],
+      });
+      expect(json).toEqual({ type: "object", properties: { x: { type: "string" } }, required: ["x"] });
+    });
+
+    it("falls back to a permissive object when no branch is an object", () => {
+      expect(schemaOf({ oneOf: [{ type: "string" }, { type: "number" }] })).toEqual({
+        type: "object",
+        additionalProperties: true,
+      });
+    });
+
+    it("leaves nested combinators untouched", () => {
+      const parameters = {
+        type: "object",
+        properties: { value: { anyOf: [{ type: "string" }, { type: "number" }] } },
+      };
+      expect(schemaOf(parameters)).toBe(parameters);
+    });
   });
 
   describe("convertImagesToKiro", () => {

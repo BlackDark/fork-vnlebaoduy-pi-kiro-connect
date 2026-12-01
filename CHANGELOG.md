@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A tool whose parameter schema has a top-level `anyOf`/`oneOf`/`allOf` no longer fails the whole request with `400 TOOL_SCHEMA_INVALID`. The top-level combinator is dropped (object body kept) or, for a pure combinator, collapsed to its first object branch. Nested combinators are unchanged. Upstream mikeyobrien/pi-provider-kiro#194.
+
 ## [0.15.5] - 2026-12-01
 
 ### Fixed

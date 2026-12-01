@@ -184,12 +184,33 @@ export function getContentText(msg: Message): string {
   return "";
 }
 
+const SCHEMA_COMBINATORS = ["anyOf", "oneOf", "allOf"] as const;
+
+function isObjectSchema(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && (value as Record<string, unknown>).type === "object";
+}
+
+/**
+ * Kiro's Claude backend answers `400 TOOL_SCHEMA_INVALID` ("input_schema does not support
+ * oneOf, allOf, or anyOf at the top level") and fails the whole request. Only the top
+ * level is rewritten; nested combinators are allowed and carry argument semantics.
+ */
+function stripTopLevelCombinators(schema: Record<string, unknown>): Record<string, unknown> {
+  if (!SCHEMA_COMBINATORS.some((key) => key in schema)) return schema;
+  const { anyOf, oneOf, allOf, ...rest } = schema;
+  if (isObjectSchema(schema) && schema.properties) return rest;
+  const branches = [anyOf, oneOf, allOf].find(Array.isArray) as unknown[] | undefined;
+  const objectBranch = branches?.find((branch) => isObjectSchema(branch) && "properties" in branch);
+  if (isObjectSchema(objectBranch)) return { ...rest, ...objectBranch };
+  return { type: "object", ...rest, additionalProperties: true };
+}
+
 export function convertToolsToKiro(tools: Tool[]): KiroToolSpec[] {
   return tools.map((tool) => ({
     toolSpecification: {
       name: tool.name,
       description: tool.description,
-      inputSchema: { json: tool.parameters as Record<string, unknown> },
+      inputSchema: { json: stripTopLevelCombinators(tool.parameters as Record<string, unknown>) },
     },
   }));
 }
